@@ -56,6 +56,8 @@ SVGTextNode::SVGTextNode(Document* document)
 void SVGTextNode::setData(const std::string& data)
 {
     rootElement()->setNeedsLayout();
+    if(auto parent = parentElement())
+        parent->incrementVersion();
     m_data.assign(data);
 }
 
@@ -194,12 +196,14 @@ bool SVGElement::setAttribute(int specificity, PropertyID id, const std::string&
                 return false;
             parseAttribute(id, value);
             attribute = Attribute(specificity, id, value);
+            incrementVersion();
             return true;
         }
     }
 
     parseAttribute(id, value);
     m_attributes.emplace_front(specificity, id, value);
+    incrementVersion();
     return true;
 }
 
@@ -213,6 +217,13 @@ void SVGElement::setAttributes(const AttributeList& attributes)
 bool SVGElement::setAttribute(const Attribute& attribute)
 {
     return setAttribute(attribute.specificity(), attribute.id(), attribute.value());
+}
+
+void SVGElement::incrementVersion()
+{
+    for(auto element = this; element; element = element->parentElement()) {
+        element->m_version += 1;
+    }
 }
 
 void SVGElement::parseAttribute(PropertyID id, const std::string& value)
@@ -270,6 +281,11 @@ SVGNode* SVGElement::addChild(std::unique_ptr<SVGNode> child)
     child->setParentElement(this);
     m_children.push_back(std::move(child));
     return &*m_children.back();
+}
+
+void SVGElement::clearChildren()
+{
+    m_children.clear();
 }
 
 SVGNode* SVGElement::firstChild() const
@@ -671,6 +687,27 @@ void SVGSVGElement::render(SVGRenderState& state) const
     newState.endGroup(blendInfo);
 }
 
+Rect SVGSVGElement::strokeBoundingBox() const
+{
+    auto strokeBoundingBox = SVGElement::strokeBoundingBox();
+    // render() skips the whole viewport when its size resolves to zero and,
+    // when overflow is hidden (the default for nested and symbol-derived
+    // viewports), clips the children to the viewport rectangle. The reported
+    // painted bounds must describe the same pixels, so mirror both rules here
+    // in the user-space box render() uses.
+    LengthContext lengthContext(this);
+    const Size viewportSize = {
+        lengthContext.valueForLength(m_width),
+        lengthContext.valueForLength(m_height)
+    };
+
+    if(viewportSize.isEmpty())
+        return Rect::Empty;
+    if(isOverflowHidden())
+        strokeBoundingBox.intersect(getClipRect(viewportSize));
+    return strokeBoundingBox;
+}
+
 SVGRootElement::SVGRootElement(Document* document)
     : SVGSVGElement(document)
 {
@@ -782,13 +819,53 @@ void SVGUseElement::render(SVGRenderState& state) const
 
 void SVGUseElement::build()
 {
-    if(auto targetElement = getTargetElement(document())) {
-        if(auto newElement = cloneTargetElement(targetElement)) {
-            addChild(std::move(newElement));
+    updateShadowTree();
+    SVGGraphicsElement::build();
+}
+
+void SVGUseElement::layout(SVGLayoutState& state)
+{
+    updateShadowTree();
+    SVGGraphicsElement::layout(state);
+}
+
+void SVGUseElement::updateShadowTree()
+{
+    auto targetElement = getTargetElement(document());
+    if(targetElement == nullptr) {
+        if(m_shadowBuilt) {
+            clearChildren();
+            m_shadowBuilt = false;
+            m_shadowTarget = nullptr;
+            m_shadowTargetVersion = 0;
         }
+
+        return;
     }
 
-    SVGGraphicsElement::build();
+    // Both the referenced subtree and this element's own attributes (x, y,
+    // width, height, href, ...) shape the instance. Attribute changes bump the
+    // version of the element they are applied to and of all its ancestors, so
+    // comparing against both counters invalidates the cached clone whenever
+    // either side changes - and leaves it untouched otherwise.
+    if(m_shadowBuilt && m_shadowTarget == targetElement
+        && m_shadowTargetVersion == targetElement->version()
+        && m_shadowUseVersion == version()) {
+        return;
+    }
+
+    // cloneTargetElement() returns null for self/ancestor cycles or elements
+    // that may not be referenced. In that case the instance contributes no
+    // content, so any previously cloned subtree has to go as well.
+    clearChildren();
+    if(auto newElement = cloneTargetElement(targetElement)) {
+        addChild(std::move(newElement));
+    }
+
+    m_shadowBuilt = true;
+    m_shadowTarget = targetElement;
+    m_shadowTargetVersion = targetElement->version();
+    m_shadowUseVersion = version();
 }
 
 inline bool isDisallowedElement(const SVGElement* element)

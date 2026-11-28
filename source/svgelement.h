@@ -147,6 +147,7 @@ public:
     SVGElement* nextElement() const;
 
     SVGNode* addChild(std::unique_ptr<SVGNode> child);
+    void clearChildren();
     SVGNode* firstChild() const;
     SVGNode* lastChild() const;
 
@@ -154,6 +155,9 @@ public:
     const AttributeList& attributes() const { return m_attributes; }
     const SVGPropertyList& properties() const { return m_properties; }
     const SVGNodeList& children() const { return m_children; }
+
+    /// Monotonically increasing counter bumped whenever an attribute is applied.
+    uint32_t version() const { return m_version; }
 
     virtual Transform localTransform() const { return Transform::Identity; }
     virtual Rect fillBoundingBox() const;
@@ -177,6 +181,12 @@ public:
 
     void cloneChildren(SVGElement* parentElement) const;
     std::unique_ptr<SVGNode> clone(bool deep) const final;
+
+    /// Bumps the version of this element and all of its ancestors. Consumers
+    /// which snapshot a subtree (like <use> cloning its target) poll the
+    /// version of their source element to know when the snapshot is stale, and
+    /// a change anywhere inside the referenced subtree must reach it.
+    void incrementVersion();
 
     virtual void build();
 
@@ -216,6 +226,7 @@ private:
     AttributeList m_attributes;
     SVGPropertyList m_properties;
     SVGNodeList m_children;
+    uint32_t m_version = 0;
 };
 
 inline const SVGElement* toSVGElement(const SVGNode* node)
@@ -326,6 +337,7 @@ public:
     const SVGLength& height() const { return m_height; }
 
     Transform localTransform() const override;
+    Rect strokeBoundingBox() const override;
     void render(SVGRenderState& state) const override;
 
 private:
@@ -371,9 +383,15 @@ public:
     Transform localTransform() const final;
     void render(SVGRenderState& state) const final;
     void build() final;
+    void layout(SVGLayoutState& state) final;
 
 private:
+    void updateShadowTree();
     std::unique_ptr<SVGElement> cloneTargetElement(SVGElement* targetElement);
+    SVGElement* m_shadowTarget = nullptr;
+    uint32_t m_shadowTargetVersion = 0;
+    uint32_t m_shadowUseVersion = 0;
+    bool m_shadowBuilt = false;
     SVGLength m_x;
     SVGLength m_y;
     SVGLength m_width;
