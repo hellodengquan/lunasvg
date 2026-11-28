@@ -62,6 +62,10 @@ if not get_option('examples').disabled()
     subdir('examples')
 endif
 
+if not get_option('tests').disabled()
+    subdir('test')
+endif
+
 pkgmod = import('pkgconfig')
 pkgmod.generate(lunasvg_lib,
     name: 'LunaSVG',
