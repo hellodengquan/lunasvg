@@ -1,0 +1,3 @@
+add_executable(test_text_baseline test_text_baseline.cpp)
+target_link_libraries(test_text_baseline PRIVATE lunasvg)
+add_test(NAME test_text_baseline COMMAND test_text_baseline)
