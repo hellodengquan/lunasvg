@@ -62,6 +62,10 @@ if not get_option('examples').disabled()
     subdir('examples')
 endif
 
+if not meson.is_subproject() and not get_option('tests').disabled()
+    subdir('tests')
+endif
+
 pkgmod = import('pkgconfig')
 pkgmod.generate(lunasvg_lib,
     name: 'LunaSVG',

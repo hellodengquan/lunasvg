@@ -1,0 +1,7 @@
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_executable(symbol_use_paint_tests symbol_use_paint_tests.cpp)
+target_link_libraries(symbol_use_paint_tests lunasvg)
+
+add_test(NAME symbol_use_paint_tests COMMAND symbol_use_paint_tests)
