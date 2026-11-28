@@ -23,6 +23,7 @@
 #ifndef LUNASVG_H
 #define LUNASVG_H
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -571,6 +572,61 @@ private:
     friend class Node;
 };
 
+/**
+ * @brief Describes a contiguous run of text laid out along a single line.
+ *
+ * A new chunk begins wherever the text layout resumes from an absolute
+ * position, i.e. where an `x` or `y` value restarts the pen. Nested text
+ * elements that only contribute relative offsets remain part of the
+ * enclosing chunk and follow its writing direction.
+ *
+ * The start and end positions are pen positions, not ink extents. They are
+ * given in the local coordinate system of the element that laid out the
+ * text, in the same space as `Element::getBoundingBox()`, and already take
+ * letter/word spacing, text length adjustment and text anchoring into
+ * account.
+ */
+class LUNASVG_API TextChunk {
+public:
+    /**
+     * @brief The x-coordinate of the pen position where the chunk starts.
+     */
+    float startX{0};
+
+    /**
+     * @brief The y-coordinate of the pen position where the chunk starts.
+     */
+    float startY{0};
+
+    /**
+     * @brief The x-coordinate of the pen position where the chunk ends.
+     */
+    float endX{0};
+
+    /**
+     * @brief The y-coordinate of the pen position where the chunk ends.
+     */
+    float endY{0};
+
+    /**
+     * @brief Whether the chunk is written vertically.
+     *
+     * For a horizontal chunk the pen advances along the x axis, while for a
+     * vertical chunk it advances along the y axis.
+     */
+    bool vertical{false};
+
+    /**
+     * @brief The character offset of the chunk within the laid out text content.
+     */
+    size_t offset{0};
+
+    /**
+     * @brief The number of characters in the chunk.
+     */
+    size_t length{0};
+};
+
 class LUNASVG_API Element : public Node {
 public:
     /**
@@ -644,6 +700,19 @@ public:
      * @return A Box representing the bounding box of the element without any transformations applied.
      */
     Box getBoundingBox() const;
+
+    /**
+     * @brief Returns the text chunks laid out by this element and its descendants.
+     *
+     * Each chunk reports the pen position where its text starts and ends in
+     * the element's local coordinate system, in the same space as
+     * `getBoundingBox()`. The positions are pen positions that already reflect
+     * letter/word spacing, text length adjustment and text anchoring; they are
+     * not ink extents. Elements that do not lay out any text return an empty
+     * list.
+     * @return A list of TextChunk values describing the laid out text.
+     */
+    std::vector<TextChunk> getTextChunks() const;
 
     /**
      * @brief Returns the child nodes of this node.

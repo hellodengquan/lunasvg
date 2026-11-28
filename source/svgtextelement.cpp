@@ -475,6 +475,19 @@ void SVGTextContentElement::layoutElement(const SVGLayoutState& state)
     m_direction = state.direction();
 }
 
+std::vector<TextChunk> SVGTextContentElement::textChunks() const
+{
+    // The fragments are owned and laid out by the outermost <text> element.
+    // A nested text content element (e.g. <tspan>) reports the chunks of the
+    // block it belongs to, so callers can query any node in the text tree.
+    const SVGElement* element = this;
+    while(element->parentElement() && element->parentElement()->isTextPositioningElement())
+        element = element->parentElement();
+    if(element->id() == ElementID::Text)
+        return static_cast<const SVGTextElement*>(element)->SVGTextElement::textChunks();
+    return {};
+}
+
 float SVGTextContentElement::convertBaselineOffset(const BaselineShift& baselineShift) const
 {
     if(baselineShift.type() == BaselineShift::Type::Baseline)
@@ -579,6 +592,79 @@ Rect SVGTextElement::boundingBox(bool includeStroke) const
     if(!boundingBox.isValid())
         boundingBox = Rect::Empty;
     return boundingBox;
+}
+
+std::vector<TextChunk> SVGTextElement::textChunks() const
+{
+    std::vector<TextChunk> chunks;
+    if(m_fragments.empty())
+        return chunks;
+
+    // A chunk begins wherever the layout restarts the pen from an absolute
+    // position, which is exactly the grouping used by the text chunk layout
+    // pass. Nested text inherits the writing direction of the chunk it belongs
+    // to, so the direction and axis come from the first fragment rather than
+    // from each individual fragment.
+    //
+    // A fragment's drawing origin is its baseline origin. For horizontal text
+    // and rotated vertical text that origin already is the pen position; for
+    // upright vertical text the pen sits one font height above the drawing
+    // origin, because the layout shifts upright glyphs down by the font height.
+    auto penOrigin = [](const SVGTextFragment& fragment, bool isVerticalText) {
+        if(isVerticalText && fragment.element->isUprightTextOrientation())
+            return Point(fragment.x, fragment.y - fragment.element->font().height());
+        return Point(fragment.x, fragment.y);
+    };
+
+    // The distance the pen moves while drawing a fragment along the chunk
+    // axis. Horizontal chunks advance by the measured width; vertical chunks
+    // advance by the line height for upright glyphs and by the measured width
+    // for rotated glyphs.
+    auto penAdvance = [](const SVGTextFragment& fragment, bool isVerticalText) {
+        if(!isVerticalText)
+            return fragment.width;
+        return fragment.element->isUprightTextOrientation() ? fragment.height : fragment.width;
+    };
+
+    auto recordTextChunk = [&](const SVGTextFragment& firstFragment, const SVGTextFragment& lastFragment) {
+        auto isVerticalText = firstFragment.element->isVerticalWritingMode();
+
+        auto startPoint = penOrigin(firstFragment, isVerticalText);
+        auto endPoint = penOrigin(lastFragment, isVerticalText);
+        if(isVerticalText) {
+            endPoint.y += penAdvance(lastFragment, isVerticalText);
+        } else {
+            endPoint.x += penAdvance(lastFragment, isVerticalText);
+        }
+
+        // Map the pen positions through the text length adjustment transform
+        // so that `spacingAndGlyphs` stretching is reflected. Interval and
+        // anchor shifts are already baked into the fragment positions.
+        startPoint = firstFragment.lengthAdjustTransform.mapPoint(startPoint);
+        endPoint = lastFragment.lengthAdjustTransform.mapPoint(endPoint);
+
+        TextChunk chunk;
+        chunk.startX = startPoint.x;
+        chunk.startY = startPoint.y;
+        chunk.endX = endPoint.x;
+        chunk.endY = endPoint.y;
+        chunk.vertical = isVerticalText;
+        chunk.offset = firstFragment.offset;
+        chunk.length = lastFragment.offset + lastFragment.length - firstFragment.offset;
+        chunks.push_back(chunk);
+    };
+
+    const SVGTextFragment* firstFragment = &m_fragments.front();
+    for(size_t index = 1; index < m_fragments.size(); ++index) {
+        const SVGTextFragment& fragment = m_fragments[index];
+        if(!fragment.startsNewTextChunk)
+            continue;
+        recordTextChunk(*firstFragment, m_fragments[index - 1]);
+        firstFragment = &fragment;
+    }
+
+    recordTextChunk(*firstFragment, m_fragments.back());
+    return chunks;
 }
 
 } // namespace lunasvg

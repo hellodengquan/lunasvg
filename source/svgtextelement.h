@@ -95,6 +95,8 @@ public:
 
     void layoutElement(const SVGLayoutState& state) override;
 
+    std::vector<TextChunk> textChunks() const override;
+
 private:
     float convertBaselineOffset(const BaselineShift& baselineShift) const;
     SVGLength m_textLength;
@@ -148,6 +150,8 @@ public:
 
     Rect fillBoundingBox() const final { return boundingBox(false); }
     Rect strokeBoundingBox() const final { return boundingBox(true); }
+
+    std::vector<TextChunk> textChunks() const final;
 
     void layout(SVGLayoutState& state) final;
     void render(SVGRenderState& state) const final;

@@ -398,6 +398,13 @@ Box Element::getBoundingBox() const
     return Box();
 }
 
+std::vector<TextChunk> Element::getTextChunks() const
+{
+    if(m_node)
+        return element(true)->textChunks();
+    return std::vector<TextChunk>();
+}
+
 NodeList Element::children() const
 {
     if(m_node == nullptr)

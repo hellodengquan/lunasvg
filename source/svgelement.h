@@ -8,6 +8,7 @@
 #include <forward_list>
 #include <list>
 #include <map>
+#include <vector>
 
 namespace lunasvg {
 
@@ -159,6 +160,15 @@ public:
     virtual Rect fillBoundingBox() const;
     virtual Rect strokeBoundingBox() const;
     virtual Rect paintBoundingBox() const;
+
+    /**
+     * @brief Returns the laid out text chunks of this element.
+     *
+     * The positions are expressed in the local coordinate system of this
+     * element. Elements that do not lay out text gather the chunks of their
+     * descendants, mapping them through the local transforms.
+     */
+    virtual std::vector<TextChunk> textChunks() const;
 
     SVGMarkerElement* getMarker(std::string_view id) const;
     SVGClipPathElement* getClipper(std::string_view id) const;

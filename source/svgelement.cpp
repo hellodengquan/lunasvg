@@ -326,6 +326,32 @@ Rect SVGElement::paintBoundingBox() const
     return m_paintBoundingBox;
 }
 
+std::vector<TextChunk> SVGElement::textChunks() const
+{
+    std::vector<TextChunk> chunks;
+    for(const auto& child : m_children) {
+        if(auto element = toSVGElement(child)) {
+            if(element->isHiddenElement())
+                continue;
+            auto childChunks = element->textChunks();
+            if(childChunks.empty())
+                continue;
+            auto transform = element->localTransform();
+            for(auto& chunk : childChunks) {
+                auto start = transform.mapPoint(chunk.startX, chunk.startY);
+                auto end = transform.mapPoint(chunk.endX, chunk.endY);
+                chunk.startX = start.x;
+                chunk.startY = start.y;
+                chunk.endX = end.x;
+                chunk.endY = end.y;
+                chunks.push_back(chunk);
+            }
+        }
+    }
+
+    return chunks;
+}
+
 SVGMarkerElement* SVGElement::getMarker(std::string_view id) const
 {
     auto element = rootElement()->getElementById(id);
